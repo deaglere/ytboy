@@ -4,15 +4,33 @@ import re
 import tempfile
 from pathlib import Path
 
-try:
-    from pytube import YouTube
-    from moviepy import editor as mpy
-    from moviepy.video import fx as vfx
-    from moviepy.audio import fx as afx
-except ImportError as exc:
-    raise SystemExit(
-        "Missing dependencies. Install with: pip install pytube moviepy"
-    ) from exc
+# Imports are done inside helpers so we can emit clear errors for mis-installed packages.
+def _load_video_tooling():
+    try:
+        from pytube import YouTube
+    except ImportError as exc:
+        raise SystemExit("Missing pytube. Install with: pip install pytube") from exc
+
+    # MoviePy import layout changed across versions; try both paths.
+    try:
+        import moviepy.editor as mpy  # preferred explicit path
+    except ImportError:
+        try:
+            from moviepy import editor as mpy  # legacy fallback
+        except ImportError as exc:
+            raise SystemExit(
+                "Missing moviepy editor module. Reinstall with: pip install --force-reinstall 'moviepy<3'"
+            ) from exc
+
+    try:
+        import moviepy.video.fx as vfx
+        import moviepy.audio.fx as afx
+    except ImportError as exc:
+        raise SystemExit(
+            "MoviePy FX modules missing. Reinstall with: pip install --force-reinstall 'moviepy<3'"
+        ) from exc
+
+    return YouTube, mpy, vfx, afx
 
 
 def slugify(value: str) -> str:
@@ -27,6 +45,7 @@ def download_video(url: str, dest_dir: Path) -> Path:
     """
     Download the best progressive MP4 stream from YouTube.
     """
+    YouTube, _, _, _ = _load_video_tooling()
     dest_dir.mkdir(parents=True, exist_ok=True)
     yt = YouTube(url)
     stream = (
@@ -74,6 +93,7 @@ def edit_video(
     """
     Apply light transformations to reduce copyright matches and export.
     """
+    _, mpy, vfx, afx = _load_video_tooling()
     destination.parent.mkdir(parents=True, exist_ok=True)
 
     with mpy.VideoFileClip(str(source)) as clip:
